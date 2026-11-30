@@ -67,7 +67,6 @@ def _read_configs_db(path: Path) -> pd.DataFrame:
             meta = _file_metadata(_artifact_path(root, identifier))
             row = dict(meta.get("configuration", {}))
             row["config_id"] = identifier
-
             row["active"] = 1
             rows.append(row)
         return pd.DataFrame(rows)
@@ -96,7 +95,6 @@ def read_table(path: Path, *, dtype=None) -> pd.DataFrame:
     from ._config_store import section_for_path, read_configurations, indexed_config_ids
 
     section = section_for_path(parquet)
-
     if section is not None and cooperative_store.enabled(parquet.parent.parent):
         frame = read_configurations(parquet.parent.parent, section)
         return frame.astype(str) if dtype is str else frame

@@ -241,6 +241,9 @@ _LEARNER_CLASS_LABELS = {
     "QuadraticDiscriminantAnalysis": "Quadratic discriminant analysis",
     "SGDClassifier": "Stochastic gradient descent",
     "FLAMLClassifier": "FLAML",
+    "CausiloClassifier": "Causilo",
+    "CausiloV15Classifier": "Causilo_v1-5",
+    "CausiloV15Regressor": "Causilo_v1-5",
     "XGBClassifier": "XGBoost",
     "XGBRegressor": "XGBoost",
     "LGBMClassifier": "LightGBM",
@@ -313,6 +316,7 @@ def _human_learner_name(value: Any) -> str:
     if not text or text.casefold() == "nan":
         return ""
     aliases = {
+        "causilo_v1-5": "Causilo_v1-5",
         "rf": "Random forest",
         "random_forest": "Random forest",
         "random forest": "Random forest",

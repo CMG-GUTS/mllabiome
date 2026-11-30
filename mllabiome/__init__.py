@@ -24,6 +24,7 @@ from .configs_sweep import (
 )
 from .data import Data, Dataset, Metadata, load_dataset
 from .causilo import CausiloClassifier, CausiloDependencyError
+from .causilo_v1_5 import CausiloV15Classifier, CausiloV15Regressor
 from .exaone import EXAONETabularClassifier, EXAONETabularDependencyError
 from .ensemble_sweep import sweep_ensemble
 from .explainability import (
@@ -94,6 +95,15 @@ from .tabfm import TabFMClassifier, TabFMDependencyError
 from .tabm import TabMClassifier, TabMDependencyError
 from .realmlp import RealMLPClassifier, RealMLPDependencyError
 from .tabpfn import TabPFNClassifier, TabPFNDependencyError
+from .tabforestpfn import TabForestPFNClassifier, TabForestPFNDependencyError
+from .lattice import LatticeClassifier, LatticeRegressor, LatticeDependencyError
+from .rf_pfn import (
+    RFPFNClassifier,
+    RFPFNRegressor,
+    RFPFNDependencyError,
+    RandomForestTabPFNClassifier,
+    RandomForestTabPFNRegressor,
+)
 from .transformations import (
     TRANSFORMATION_LABELS,
     TRANSFORMATION_SPACE,
@@ -122,6 +132,8 @@ __all__ = [
     "BrainRepresentation",
     "CLASSIFICATION_METRIC_COLUMNS",
     "CausiloClassifier",
+    "CausiloV15Classifier",
+    "CausiloV15Regressor",
     "CausiloDependencyError",
     "EXAONETabularClassifier",
     "EXAONETabularDependencyError",
@@ -202,6 +214,16 @@ __all__ = [
     "TabDPTDependencyError",
     "TabPFNClassifier",
     "TabPFNDependencyError",
+    "TabForestPFNClassifier",
+    "LatticeClassifier",
+    "LatticeRegressor",
+    "LatticeDependencyError",
+    "TabForestPFNDependencyError",
+    "RFPFNClassifier",
+    "RFPFNRegressor",
+    "RFPFNDependencyError",
+    "RandomForestTabPFNClassifier",
+    "RandomForestTabPFNRegressor",
     "Samples",
     "Sweep",
     "SweepTask",

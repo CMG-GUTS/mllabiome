@@ -122,6 +122,7 @@ class BaseSelection:
     )
     normalization: str = "chance_adjusted"
     include_inactive: bool = True
+    include_configurations: tuple[tuple[str, str, str], ...] = ()
     auroc_tolerance: float | None = None
     strategy: str = "weighted_inner_metrics"
     pareto_compare_metric: str = "log_loss"
@@ -322,12 +323,15 @@ class Ensemble:
     include_inactive: bool = True
     threshold_score: float = 0.30
     threshold_max_members: int = 50
+    include_configurations: tuple[tuple[str, str, str], ...] = ()
     exclude_config_ids: tuple[str, ...] = ()
     exclude_learners: tuple[str, ...] = ()
     exclude_resolutions: tuple[str, ...] = ()
     exclude_transformations: tuple[str, ...] = ()
     caruana_iterations: int = 125
     caruana_max_unique_members: int | None = None
+    min_pretrained_members: int = 0
+    pretrained_learners: tuple[str, ...] = ()
     caruana_early_stopping: bool = False
     caruana_patience: int = 25
     caruana_min_iterations: int = 25
@@ -344,6 +348,38 @@ class Ensemble:
     pseo_bqp_swap_passes: int = 4
 
     def __post_init__(self) -> None:
+        if (
+            isinstance(self.min_pretrained_members, bool)
+            or not isinstance(self.min_pretrained_members, int)
+            or self.min_pretrained_members < 0
+        ):
+            raise ValueError(
+                "Ensemble.min_pretrained_members must be a nonnegative integer."
+            )
+        if self.min_pretrained_members > max(self.max_sizes, default=0):
+            raise ValueError(
+                "Ensemble.min_pretrained_members exceeds the maximum ensemble size."
+            )
+        self.pretrained_learners = tuple(
+            str(value).strip() for value in self.pretrained_learners
+        )
+        if self.min_pretrained_members and not self.pretrained_learners:
+            raise ValueError(
+                "Ensemble.pretrained_learners is required when min_pretrained_members is positive."
+            )
+        if (
+            self.min_pretrained_members
+            and "caruana" in self.selection_strategies
+            and self.caruana_max_unique_members is not None
+            and self.min_pretrained_members > self.caruana_max_unique_members
+        ):
+            raise ValueError(
+                "Ensemble.min_pretrained_members exceeds the Caruana unique-member cap."
+            )
+        if self.min_pretrained_members and self.caruana_sorted_initial_models:
+            raise ValueError(
+                "Pretrained-constrained Caruana requires caruana_sorted_initial_models=0."
+            )
         self.optimize_metric = canonical_metric_name(str(self.optimize_metric))
         self.auroc_tolerance = validate_auroc_tolerance(
             self.auroc_tolerance, "Ensemble.auroc_tolerance"

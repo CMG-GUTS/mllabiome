@@ -108,6 +108,8 @@ _LEARNER_DISPLAY_NAMES = {
     "SGDClassifier": "Stochastic gradient descent",
     "FLAMLClassifier": "FLAML",
     "CausiloClassifier": "Causilo",
+    "CausiloV15Classifier": "Causilo_v1-5",
+    "CausiloV15Regressor": "Causilo_v1-5",
     "EXAONETabularClassifier": "EXAONE Tabular",
     "KumoTabularClassifier": "Kumo Tabular",
     "KumoTabularRegressor": "Kumo Tabular",
@@ -119,6 +121,11 @@ _LEARNER_DISPLAY_NAMES = {
     "SeldonMiniClassifier": "Seldon Mini",
     "SeldonMiniRegressor": "Seldon Mini",
     "TabPFNClassifier": "TabPFN",
+    "TabForestPFNClassifier": "TabForestPFN",
+    "LatticeClassifier": "Lattice",
+    "LatticeRegressor": "Lattice",
+    "RFPFNClassifier": "RF-PFN",
+    "RFPFNRegressor": "RF-PFN",
     "TabICLClassifier": "TabICLv2",
     "TabFMClassifier": "TabFM",
     "TabMClassifier": "TabM-D",
@@ -965,7 +972,35 @@ class FLAMLClassifier(BaseEstimator):
 
 def build_learner(name: str, task: str = "classification") -> BaseEstimator:
     base = str(name).lower()
+    if base in {
+        "causilo_v1-5",
+        "causilo_v1_5",
+        "causilo_1.5",
+        "causilo-1.5",
+        "causilo_v1-5_light",
+        "causilo_v1_5_light",
+    }:
+        from .causilo_v1_5 import CausiloV15Classifier, CausiloV15Regressor
+
+        cls = (
+            CausiloV15Regressor
+            if str(task).strip().casefold() == "regression"
+            else CausiloV15Classifier
+        )
+        return cls(mode="light") if "light" in base else cls()
+    if base == "causilo" and str(task).strip().casefold() != "regression":
+        from .causilo import CausiloClassifier
+
+        return CausiloClassifier()
     if str(task).strip().casefold() == "regression":
+        if base in {"lattice", "lattice_default", "lattice_tiny", "lattice-tiny"}:
+            from .lattice import LatticeRegressor
+
+            return LatticeRegressor(model_size="tiny" if "tiny" in base else "default")
+        if base in {"rf_pfn", "rf-pfn", "rfpfn", "randomforesttabpfn"}:
+            from .rf_pfn import RFPFNRegressor
+
+            return RFPFNRegressor()
         if base in {"seldon", "seldon_large"}:
             from .seldon import SeldonRegressor
 
@@ -1082,6 +1117,18 @@ def build_learner(name: str, task: str = "classification") -> BaseEstimator:
         from .limix2 import LimiX2Classifier
 
         return LimiX2Classifier(random_state=42)
+    if base in {"lattice", "lattice_default", "lattice_tiny", "lattice-tiny"}:
+        from .lattice import LatticeClassifier
+
+        return LatticeClassifier(model_size="tiny" if "tiny" in base else "default")
+    if base in {"tabforestpfn", "tabforest_pfn", "tabforest-pfn"}:
+        from .tabforestpfn import TabForestPFNClassifier
+
+        return TabForestPFNClassifier()
+    if base in {"rf_pfn", "rf-pfn", "rfpfn", "randomforesttabpfn"}:
+        from .rf_pfn import RFPFNClassifier
+
+        return RFPFNClassifier()
     if base in {"tabpfn", "tabpfn_latest", "tabpfn3"}:
         from .tabpfn import TabPFNClassifier
 

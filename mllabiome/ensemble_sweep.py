@@ -45,7 +45,7 @@ from .mpma_vnext import rank_oof_loss, similarity_members
 from .storage import read_table, table_exists, write_table
 from .utils import TAXONOMIC_LEVELS, dump_json_standard
 
-_ENSEMBLE_SEARCH_SCHEMA = "mpmae_search_v20"
+_ENSEMBLE_SEARCH_SCHEMA = "mpmae_search_v22_multi_pretrained"
 _PARETO_SELECTORS = frozenset(
     {
         "pareto_optimal_auroc_logloss",
@@ -253,6 +253,22 @@ def _eligible_config_ids(configs: pd.DataFrame, ensemble: Ensemble) -> set[str]:
     ):
         active = pd.to_numeric(frame["active"], errors="coerce").fillna(0).astype(int)
         frame = frame[active.eq(1)]
+    whitelist = getattr(ensemble, "include_configurations", ())
+    if whitelist:
+        allowed = {tuple(map(str, triple)) for triple in whitelist}
+        required_columns = {"learner", "resolution", "count_transformation"}
+        missing = required_columns - set(frame.columns)
+        if missing:
+            raise ValueError(
+                f"Ensemble whitelist requires registry columns: {sorted(missing)}"
+            )
+        matching = [
+            (str(learner), str(resolution), str(transformation)) in allowed
+            for learner, resolution, transformation in frame[
+                ["learner", "resolution", "count_transformation"]
+            ].itertuples(index=False, name=None)
+        ]
+        frame = frame.loc[matching]
     excluded = _excluded_config_ids(frame, ensemble)
     return set(frame["config_id"].astype(str)) - excluded
 
@@ -387,6 +403,22 @@ def _validate_plan(plan: Ensemble) -> None:
         "drep",
         "pseo_bqp",
     }
+    if plan.min_pretrained_members:
+        supported_constrained = {
+            "top_k",
+            "best_deep_ml_pair",
+            "quality_diversity",
+            "caruana",
+        }
+        unsupported = set(_plan_methods(plan)) - supported_constrained
+        if unsupported:
+            raise ValueError(
+                f"Pretrained-member constraint unsupported for selectors: {sorted(unsupported)}"
+            )
+        if _late_integrations(plan):
+            raise ValueError(
+                "Pretrained-member constraint requires ordinary model ensembles."
+            )
     include_model_ensembles = bool(getattr(plan, "include_model_ensembles", True))
     late_integrations = _late_integrations(plan)
     if not include_model_ensembles and not late_integrations:
@@ -987,8 +1019,63 @@ def _uniform_weights(n_members: int) -> np.ndarray:
     return np.full(n_members, 1.0 / n_members, dtype=float)
 
 
-def _select_top_k(scores: pd.Series, size: int) -> list[str]:
-    return [str(x) for x in scores.index[: int(size)].tolist()]
+def _pretrained_candidate_ids(
+    scores: pd.Series, configs: pd.DataFrame, plan: Ensemble
+) -> set[str]:
+    if not plan.min_pretrained_members:
+        return set()
+    learner_names = {value.casefold() for value in plan.pretrained_learners}
+    registry = configs.drop_duplicates("config_id", keep="last")
+    selected = registry.loc[
+        registry["learner"].astype(str).str.casefold().isin(learner_names), "config_id"
+    ].astype(str)
+    eligible = set(scores.index.astype(str))
+    pretrained = set(selected) & eligible
+    if len(pretrained) < plan.min_pretrained_members:
+        raise ValueError(
+            f"Need {plan.min_pretrained_members} eligible pretrained configurations, "
+            f"but only {len(pretrained)} are fully evaluated and whitelisted."
+        )
+    return pretrained
+
+
+def _select_top_k(
+    scores: pd.Series,
+    size: int,
+    required_pretrained_ids: set[str] | None = None,
+    min_pretrained_members: int = 1,
+) -> list[str]:
+    ranked = [str(x) for x in scores.index.tolist()]
+    selected = ranked[: int(size)]
+    required = min_pretrained_members if required_pretrained_ids else 0
+    if required > len(selected):
+        return []
+    if required:
+        missing = required - sum(
+            member in required_pretrained_ids for member in selected
+        )
+        replacements = [
+            member
+            for member in ranked
+            if member in required_pretrained_ids and member not in selected
+        ][: max(0, missing)]
+        if len(replacements) < max(0, missing):
+            return []
+        for replacement in replacements:
+            worst_other = next(
+                (
+                    member
+                    for member in reversed(selected)
+                    if member not in required_pretrained_ids
+                ),
+                None,
+            )
+            if worst_other is None:
+                return []
+            selected[selected.index(worst_other)] = replacement
+        selected_set = set(selected)
+        selected = [member for member in ranked if member in selected_set]
+    return selected
 
 
 def _prediction_correlation_matrix(stack: np.ndarray) -> np.ndarray:
@@ -1012,21 +1099,49 @@ def _prediction_correlation_matrix(stack: np.ndarray) -> np.ndarray:
 
 
 def _quality_diversity_select(
-    member_ids: list[str], stack: np.ndarray, size: int
+    member_ids: list[str],
+    stack: np.ndarray,
+    size: int,
+    first_member: str | None = None,
+    required_pretrained_ids: set[str] | None = None,
+    min_pretrained_members: int = 0,
 ) -> list[str]:
     count = min(int(size), len(member_ids))
     if count <= 0:
         return []
+    if first_member is not None and first_member not in member_ids:
+        raise ValueError(
+            "Required pretrained seed is not in the aligned candidate library."
+        )
+    mandatory = set(required_pretrained_ids or ())
+    if (
+        min_pretrained_members > count
+        or sum(member in mandatory for member in member_ids) < min_pretrained_members
+    ):
+        return []
+    seed = member_ids.index(first_member) if first_member is not None else 0
     if count == 1:
-        return [member_ids[0]]
+        return (
+            [member_ids[seed]]
+            if min_pretrained_members == 0 or member_ids[seed] in mandatory
+            else []
+        )
     corr = np.abs(_prediction_correlation_matrix(stack))
     n_members = len(member_ids)
     quality = (n_members - np.arange(n_members, dtype=float)) / float(n_members)
-    selected = [0]
-    remaining = set(range(1, n_members))
+    selected = [seed]
+    remaining = set(range(n_members)) - {seed}
     while remaining and len(selected) < count:
+        pretrained_count = sum(member_ids[index] in mandatory for index in selected)
+        choices = (
+            {index for index in remaining if member_ids[index] in mandatory}
+            if pretrained_count < min_pretrained_members
+            else remaining
+        )
+        if not choices:
+            return []
         ranked: list[tuple[float, float, float, int, str]] = []
-        for index in remaining:
+        for index in choices:
             redundancy = max(float(corr[index, other]) for other in selected)
             novelty = 1.0 - redundancy
             utility = 0.5 * float(quality[index]) + 0.5 * novelty
@@ -1457,8 +1572,11 @@ def _select_deep_ml_pair(
     pcols: list[str],
     metric: str,
     complementary: bool,
+    required_pretrained_ids: set[str] | None = None,
 ) -> tuple[list[str], pd.DataFrame | None, np.ndarray | None, dict[str, Any]]:
     deep, machine = _deep_ml_candidates(scores, configs)
+    if required_pretrained_ids:
+        deep = [member for member in deep if member in required_pretrained_ids]
     extra: dict[str, Any] = {
         "learner_family_source": "persisted_estimator_class_and_nested_parameters",
         "deep_learning_candidates": len(deep),
@@ -1766,6 +1884,8 @@ def _caruana_canonical_select(
     patience: int = 25,
     min_iterations: int = 25,
     sorted_initial_models: int = 0,
+    required_first_member_ids: set[str] | None = None,
+    min_pretrained_members: int = 0,
 ) -> tuple[list[str], np.ndarray, float, list[float], dict[str, Any]]:
     if not member_ids or len(set(member_ids)) != len(member_ids):
         raise ValueError("Canonical Caruana requires distinct library identifiers.")
@@ -1775,6 +1895,17 @@ def _caruana_canonical_select(
         max_unique_members is not None and int(max_unique_members) < 1
     ):
         raise ValueError("Invalid canonical Caruana iteration or member limit.")
+    if required_first_member_ids and int(sorted_initial_models) != 0:
+        raise ValueError(
+            "Pretrained-constrained Caruana cannot use sorted initialization."
+        )
+    if (
+        required_first_member_ids
+        and len(set(member_ids) & required_first_member_ids) < min_pretrained_members
+    ):
+        raise ValueError(
+            "Caruana has fewer eligible pretrained candidates than required."
+        )
     if int(sorted_initial_models) < 0 or int(sorted_initial_models) > min(
         len(member_ids), int(iterations)
     ):
@@ -1838,6 +1969,19 @@ def _caruana_canonical_select(
             or index in distinct
             or len(distinct) < int(max_unique_members)
         ]
+        if required_first_member_ids:
+            present = {
+                member_ids[index]
+                for index in distinct
+                if member_ids[index] in required_first_member_ids
+            }
+            if len(present) < min_pretrained_members:
+                allowed = [
+                    index
+                    for index in allowed
+                    if member_ids[index] in required_first_member_ids
+                    and member_ids[index] not in present
+                ]
         candidate_scores = _caruana_batch_scores(
             member_ids,
             stack,
@@ -1886,6 +2030,17 @@ def _caruana_canonical_select(
         running_sum += stack[int(selected_index)]
         trajectory.append(float(score))
         eligible_prefix = len(chosen_indices) >= max(1, int(sorted_initial_models))
+        if required_first_member_ids:
+            eligible_prefix = eligible_prefix and (
+                len(
+                    {
+                        member_ids[index]
+                        for index in chosen_indices
+                        if member_ids[index] in required_first_member_ids
+                    }
+                )
+                >= min_pretrained_members
+            )
         if auroc_tolerance is not None:
             improved = False
             if eligible_prefix:
@@ -3782,6 +3937,7 @@ def _candidate_from_simple_selector(
     max_size = int(spec["max_size"])
     extra: dict[str, Any] = {"selection_weight_source": "none"}
     diagnostics: dict[str, Any] = {}
+    required_pretrained_ids = _pretrained_candidate_ids(scores, configs, plan)
     if method in {"diversity", "performance_diversity"}:
         library = [str(value) for value in scores.index.tolist()]
         ordered, library_stack = _aligned_stack(predictions, library, pcols, inner=True)
@@ -3817,7 +3973,7 @@ def _candidate_from_simple_selector(
             if method == "oof_top_k":
                 members = ranking[:max_size]
             else:
-                shortlisted = ranking[:30]
+                shortlisted = ranking
                 aligned, available = _aligned_stack(
                     predictions, shortlisted, pcols, inner=True
                 )
@@ -3891,12 +4047,16 @@ def _candidate_from_simple_selector(
             extra["candidate_library_size"] = len(scores)
             extra["degenerate_single_member"] = int(len(members) == 1)
         elif method == "top_k":
-            members = _select_top_k(scores, max_size)
+            members = _select_top_k(
+                scores, max_size, required_pretrained_ids, plan.min_pretrained_members
+            )
         elif method == "best_per_resolution":
             members = _select_best_per_resolution(scores, configs)[:max_size]
         elif method == "best_per_learner_type":
             members = _select_best_per_learner_type(scores, configs)[:max_size]
         elif method in {"best_deep_ml_pair", "best_deep_ml_complementary_pair"}:
+            if plan.min_pretrained_members > 1:
+                return None
             members, ordered_pair, stack_pair, pair_extra = _select_deep_ml_pair(
                 scores,
                 predictions,
@@ -3904,6 +4064,7 @@ def _candidate_from_simple_selector(
                 pcols,
                 metric,
                 method == "best_deep_ml_complementary_pair",
+                required_pretrained_ids,
             )
             if not members:
                 return None
@@ -3925,7 +4086,26 @@ def _candidate_from_simple_selector(
                 )
             if ordered_library is None or library_stack is None:
                 return None
-            members = _quality_diversity_select(library, library_stack, max_size)
+            seed = (
+                next(
+                    (member for member in library if member in required_pretrained_ids),
+                    None,
+                )
+                if required_pretrained_ids
+                else None
+            )
+            if required_pretrained_ids and seed is None:
+                raise ValueError(
+                    "No eligible pretrained configuration with aligned OOF predictions."
+                )
+            members = _quality_diversity_select(
+                library,
+                library_stack,
+                max_size,
+                seed,
+                required_pretrained_ids,
+                plan.min_pretrained_members,
+            )
             extra["candidate_library_policy"] = (
                 "quality_diversity_log_probability_geometry"
             )
@@ -4246,6 +4426,7 @@ def _candidate_from_caruana(
     metric: str,
     auroc_tolerance: float | None = None,
     plan: Ensemble | None = None,
+    configs: pd.DataFrame | None = None,
 ) -> dict[str, Any] | None:
     library, ordered, stack = _complete_library_stack(scores, predictions, pcols)
     if ordered is None or stack is None:
@@ -4266,6 +4447,10 @@ def _candidate_from_caruana(
             plan.caruana_patience,
             plan.caruana_min_iterations,
             plan.caruana_sorted_initial_models,
+            _pretrained_candidate_ids(scores, configs, plan)
+            if plan.min_pretrained_members
+            else None,
+            plan.min_pretrained_members,
         )
     else:
         members, native_weights, _, trajectory, diagnostics = _caruana_select(
@@ -5185,6 +5370,7 @@ def _candidate_table_for_inner(
         )
     if scores.empty:
         return pd.DataFrame()
+    mandatory_pretrained_ids = _pretrained_candidate_ids(scores, configs, plan)
     report_preparation(f"Filtering probabilities for {len(scores):,} ranked models")
     pred = _prediction_frame_for_outer(inner_predictions, outer_split_key)
     pred = pred[pred["config_id"].isin(set(scores.index))].copy()
@@ -5398,7 +5584,14 @@ def _candidate_table_for_inner(
                 )
             elif method in {"caruana", "caruana_constrained"}:
                 row = _candidate_from_caruana(
-                    spec, scores, pred, pcols, metric, plan.auroc_tolerance, plan
+                    spec,
+                    scores,
+                    pred,
+                    pcols,
+                    metric,
+                    plan.auroc_tolerance,
+                    plan,
+                    configs,
                 )
             elif method == "bagged_caruana":
                 row = _candidate_from_bagged_caruana(spec, scores, pred, pcols, metric)
@@ -5426,6 +5619,40 @@ def _candidate_table_for_inner(
                 )
             else:
                 raise ValueError(f"Unknown ensemble method: {method!r}.")
+            if row is not None and mandatory_pretrained_ids:
+                chosen_members = {
+                    str(member)
+                    for member in _parse_json_list(row["members"], "members")
+                }
+                if not chosen_members & mandatory_pretrained_ids:
+                    raise ValueError(
+                        f"{method} selected an ensemble without an eligible pretrained member."
+                    )
+                candidate_members = [
+                    str(member)
+                    for member in _parse_json_list(row["members"], "members")
+                ]
+                candidate_weights = [
+                    float(weight)
+                    for weight in _parse_json_list(row.get("weights", "[]"), "weights")
+                ]
+                if candidate_weights and len(candidate_weights) == len(
+                    candidate_members
+                ):
+                    effective_pretrained = {
+                        member
+                        for member, weight in zip(candidate_members, candidate_weights)
+                        if member in mandatory_pretrained_ids and weight > 1e-12
+                    }
+                else:
+                    effective_pretrained = chosen_members & mandatory_pretrained_ids
+                if len(effective_pretrained) < plan.min_pretrained_members:
+                    raise ValueError(
+                        f"{method} selected {len(effective_pretrained)} pretrained members "
+                        f"but requires at least {plan.min_pretrained_members}."
+                    )
+                row["pretrained_member_count"] = len(effective_pretrained)
+                row["pretrained_member_ids"] = json.dumps(sorted(effective_pretrained))
             if pooled_grid:
                 if row is None:
                     rows.append(

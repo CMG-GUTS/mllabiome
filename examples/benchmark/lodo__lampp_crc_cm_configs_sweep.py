@@ -55,18 +55,18 @@ RESOLUTIONS = (
     # ("family", ("family",)),
     # ("genus", ("genus",)),
     # ("species", ("species",)),
-    # ("strain", ("strain",)),
-    ("raw", ("all",)),
+    ("strain", ("strain",)),
+    # ("raw", ("all",)),
 )
 
 
 COUNT_TRANSFORMATIONS = (
     # mll.Transformation("identity"),
     # mll.Transformation("presence_absence"),
-    # mll.Transformation(
-    #     "relative_abundance",
-    #     composition_scope="rank-wise",
-    # ),
+    mll.Transformation(
+        "relative_abundance",
+        composition_scope="rank-wise",
+    ),
     # mll.Transformation(
     #     "arcsine_sqrt",
     #     composition_scope="rank-wise",
@@ -75,18 +75,18 @@ COUNT_TRANSFORMATIONS = (
     #     "hellinger",
     #     composition_scope="rank-wise",
     # ),
-    mll.Transformation(
-        "log10_relative_abundance_half_min_pseudocount",
-        composition_scope="rank-wise",
-    ),
+    # mll.Transformation(
+    #     "log10_relative_abundance_half_min_pseudocount",
+    #     composition_scope="rank-wise",
+    # ),
     # mll.Transformation(
     #     "centered_log_ratio_multiplicative_replacement",
     #     composition_scope="rank-wise",
     # ),
-    mll.Transformation(
-        "rclr",
-        composition_scope="rank-wise",
-    ),
+    # mll.Transformation(
+    #     "rclr",
+    #     composition_scope="rank-wise",
+    # ),
     # mll.Transformation(
     #     "additive_log_ratio_training_reference_multiplicative_replacement",
     #     composition_scope="rank-wise",
@@ -99,21 +99,21 @@ COUNT_TRANSFORMATIONS = (
     #     "prevalence_weighted_relative_abundance",
     #     composition_scope="rank-wise",
     # ),
-    mll.Transformation(
-        "prevalence_rank_fusion",
-        composition_scope="rank-wise",
-        alpha=0.25,
-        c=100.0,
-        gamma=1.0,
-        pseudo=0.5,
-    ),
-    mll.Transformation(
-        "within_sample_fractional_rank",
-        composition_scope="rank-wise",
-    ),
-    mll.Transformation(
-        "training_ecdf_rank",
-    ),
+    # mll.Transformation(
+    #     "prevalence_rank_fusion",
+    #     composition_scope="rank-wise",
+    #     alpha=0.25,
+    #     c=100.0,
+    #     gamma=1.0,
+    #     pseudo=0.5,
+    # ),
+    # mll.Transformation(
+    #     "within_sample_fractional_rank",
+    #     composition_scope="rank-wise",
+    # ),
+    # mll.Transformation(
+    #     "training_ecdf_rank",
+    # ),
     # mll.Transformation(
     #     "quantile_normal_relative_abundance",
     #     composition_scope="rank-wise",
@@ -154,298 +154,298 @@ COUNT_TRANSFORMATIONS = (
 
 
 MODELS = (
-    # (
-    #     'SIAMCAT',
-    #     mll.SIAMCATClassifier(
-    #         random_state=42,
-    #     ),
-    # ),
     (
-        'Baseline_RF',
-        RandomForestClassifier(
-            n_estimators=1000,
-            min_samples_leaf=5,
-            random_state=42,
-            n_jobs=1,
-        ),
-    ),
-    # (
-    #     'LR_default',
-    #     LogisticRegression(
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'LR_lasso',
-    #     Pipeline(
-    #         [
-    #             ('scaler', StandardScaler(with_mean=False)),
-    #             (
-    #                 'lr',
-    #                 LogisticRegression(
-    #                     solver='saga',
-    #                     l1_ratio=1.0,
-    #                     C=1.0,
-    #                     max_iter=10000,
-    #                     tol=0.0001,
-    #                     random_state=42,
-    #                 ),
-    #             ),
-    #         ],
-    #     ),
-    # ),
-    # (
-    #     'LR_elasticnet',
-    #     Pipeline(
-    #         [
-    #             ('scaler', StandardScaler(with_mean=False)),
-    #             (
-    #                 'lr',
-    #                 LogisticRegression(
-    #                     solver='saga',
-    #                     C=0.1,
-    #                     l1_ratio=0.5,
-    #                     max_iter=10000,
-    #                     tol=0.0001,
-    #                     random_state=42,
-    #                 ),
-    #             ),
-    #         ],
-    #     ),
-    # ),
-    # (
-    #     'LR_ElasticNet_Balanced',
-    #     Pipeline(
-    #         [
-    #             ('scaler', StandardScaler(with_mean=False)),
-    #             (
-    #                 'lr',
-    #                 LogisticRegression(
-    #                     solver='saga',
-    #                     C=0.1,
-    #                     l1_ratio=0.5,
-    #                     class_weight='balanced',
-    #                     max_iter=10000,
-    #                     tol=0.0001,
-    #                     random_state=42,
-    #                 ),
-    #             ),
-    #         ],
-    #     ),
-    # ),
-    # (
-    #     'EN_default',
-    #     make_pipeline(
-    #         StandardScaler(),
-    #         LogisticRegression(
-    #             solver='saga',
-    #             l1_ratio=0.5,
-    #             max_iter=5000,
-    #             random_state=42,
-    #         ),
-    #     ),
-    # ),
-    # (
-    #     'LDA_shrinkage',
-    #     make_pipeline(
-    #         StandardScaler(),
-    #         LinearDiscriminantAnalysis(
-    #             solver='lsqr',
-    #             shrinkage='auto',
-    #         ),
-    #     ),
-    # ),
-    # (
-    #     'KNN_default',
-    #     make_pipeline(
-    #         StandardScaler(),
-    #         KNeighborsClassifier(),
-    #     ),
-    # ),
-    # (
-    #     'MLP_default',
-    #     make_pipeline(
-    #         StandardScaler(),
-    #         MLPClassifier(random_state=42),
-    #     ),
-    # ),
-    # (
-    #     'RF_default',
-    #     RandomForestClassifier(
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'RF_200',
-    #     RandomForestClassifier(
-    #         n_estimators=200,
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
-    # (
-    #     'RF_100_balanced',
-    #     RandomForestClassifier(
-    #         n_estimators=100,
-    #         class_weight='balanced',
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
-    # (
-    #     'RF_500_balanced',
-    #     RandomForestClassifier(
-    #         n_estimators=500,
-    #         class_weight='balanced',
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
-    # (
-    #     'RF_1000_balanced',
-    #     RandomForestClassifier(
-    #         n_estimators=1000,
-    #         class_weight='balanced',
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
-    # (
-    #     'RF_1000_entropy',
-    #     RandomForestClassifier(
-    #         n_estimators=1000,
-    #         criterion='entropy',
-    #         min_samples_leaf=5,
-    #         max_features=0.3,
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
-    (
-        'ExtraTrees_default',
-        ExtraTreesClassifier(
+        'SIAMCAT',
+        mll.SIAMCATClassifier(
             random_state=42,
         ),
     ),
-    # (
-    #     'GB_default',
-    #     GradientBoostingClassifier(
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'CB_default',
-    #     CatBoostClassifier(
-    #         random_seed=42,
-    #         thread_count=1,
-    #         verbose=False,
-    #         allow_writing_files=False,
-    #     ),
-    # ),
-    # (
-    #     'CatBoost_SqrtBalanced',
-    #     CatBoostClassifier(
-    #         iterations=600,
-    #         depth=4,
-    #         learning_rate=0.03,
-    #         l2_leaf_reg=10,
-    #         auto_class_weights='SqrtBalanced',
-    #         random_seed=42,
-    #         thread_count=1,
-    #         verbose=False,
-    #         allow_writing_files=False,
-    #     ),
-    # ),
-    # (
-    #     'LightGBM_default',
-    #     LGBMClassifier(
-    #         random_state=42,
-    #         n_jobs=1,
-    #         verbosity=-1,
-    #     ),
-    # ),
-    # (
-    #     'XGB_default',
-    #     XGBClassifier(
-    #         random_state=42,
-    #         n_jobs=1,
-    #         verbosity=0,
-    #         eval_metric='logloss',
-    #     ),
-    # ),
-    # (
-    #     'XGB_500',
-    #     XGBClassifier(
-    #         n_estimators=500,
-    #         random_state=42,
-    #         n_jobs=1,
-    #         verbosity=0,
-    #         eval_metric='logloss',
-    #     ),
-    # ),
-    # (
-    #     'ComplementNB_default',
-    #     ComplementNB(),
-    # ),
-    # (
-    #     'Causilo_default',
-    #     CausiloClassifier(
-    #         n_estimators=8,
-    #         random_state=42,
-    #         device='mps',
-    #     ),
-    # ),
-    (
-        'TabPFN',
-        mll.TabPFNClassifier(
-            n_estimators='auto',
-            auto_scale_n_estimators=True,
-            model_path='auto',
-            device='mps',
-            inference_precision='auto',
-            fit_mode='fit_preprocessors',
-            memory_saving_mode='auto',
-            keep_cache_on_device=True,
-            random_state=42,
-            n_preprocessing_jobs=1,
-        ),
-    ),
-    (
-        'TabPFN_n8',
-        mll.TabPFNClassifier(
-            n_estimators=8,
-            model_path='auto',
-            device='mps',
-            inference_precision='auto',
-            fit_mode='fit_preprocessors',
-            memory_saving_mode='auto',
-            keep_cache_on_device=True,
-            ignore_pretraining_limits=True,
-            balance_probabilities=False,
-            random_state=17,
-            n_preprocessing_jobs=1,
-        ),
-    ),
-    # (
-    #     'KumoTabular_small',
-    #     mll.KumoTabularClassifier(
-    #         size='small',
-    #         n_estimators=8,
-    #         pretrained=True,
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'KumoTabular_medium',
-    #     mll.KumoTabularClassifier(
-    #         size='medium',
-    #         n_estimators=8,
-    #         pretrained=True,
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
+#     (
+#         'Baseline_RF',
+#         RandomForestClassifier(
+#             n_estimators=1000,
+#             min_samples_leaf=5,
+#             random_state=42,
+#             n_jobs=1,
+#         ),
+#     ),
+#     # (
+#     #     'LR_default',
+#     #     LogisticRegression(
+#     #         random_state=42,
+#     #     ),
+#     # ),
+#     # (
+#     #     'LR_lasso',
+#     #     Pipeline(
+#     #         [
+#     #             ('scaler', StandardScaler(with_mean=False)),
+#     #             (
+#     #                 'lr',
+#     #                 LogisticRegression(
+#     #                     solver='saga',
+#     #                     l1_ratio=1.0,
+#     #                     C=1.0,
+#     #                     max_iter=10000,
+#     #                     tol=0.0001,
+#     #                     random_state=42,
+#     #                 ),
+#     #             ),
+#     #         ],
+#     #     ),
+#     # ),
+#     # (
+#     #     'LR_elasticnet',
+#     #     Pipeline(
+#     #         [
+#     #             ('scaler', StandardScaler(with_mean=False)),
+#     #             (
+#     #                 'lr',
+#     #                 LogisticRegression(
+#     #                     solver='saga',
+#     #                     C=0.1,
+#     #                     l1_ratio=0.5,
+#     #                     max_iter=10000,
+#     #                     tol=0.0001,
+#     #                     random_state=42,
+#     #                 ),
+#     #             ),
+#     #         ],
+#     #     ),
+#     # ),
+#     # (
+#     #     'LR_ElasticNet_Balanced',
+#     #     Pipeline(
+#     #         [
+#     #             ('scaler', StandardScaler(with_mean=False)),
+#     #             (
+#     #                 'lr',
+#     #                 LogisticRegression(
+#     #                     solver='saga',
+#     #                     C=0.1,
+#     #                     l1_ratio=0.5,
+#     #                     class_weight='balanced',
+#     #                     max_iter=10000,
+#     #                     tol=0.0001,
+#     #                     random_state=42,
+#     #                 ),
+#     #             ),
+#     #         ],
+#     #     ),
+#     # ),
+#     # (
+#     #     'EN_default',
+#     #     make_pipeline(
+#     #         StandardScaler(),
+#     #         LogisticRegression(
+#     #             solver='saga',
+#     #             l1_ratio=0.5,
+#     #             max_iter=5000,
+#     #             random_state=42,
+#     #         ),
+#     #     ),
+#     # ),
+#     # (
+#     #     'LDA_shrinkage',
+#     #     make_pipeline(
+#     #         StandardScaler(),
+#     #         LinearDiscriminantAnalysis(
+#     #             solver='lsqr',
+#     #             shrinkage='auto',
+#     #         ),
+#     #     ),
+#     # ),
+#     # (
+#     #     'KNN_default',
+#     #     make_pipeline(
+#     #         StandardScaler(),
+#     #         KNeighborsClassifier(),
+#     #     ),
+#     # ),
+#     # (
+#     #     'MLP_default',
+#     #     make_pipeline(
+#     #         StandardScaler(),
+#     #         MLPClassifier(random_state=42),
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_default',
+#     #     RandomForestClassifier(
+#     #         random_state=42,
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_200',
+#     #     RandomForestClassifier(
+#     #         n_estimators=200,
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_100_balanced',
+#     #     RandomForestClassifier(
+#     #         n_estimators=100,
+#     #         class_weight='balanced',
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_500_balanced',
+#     #     RandomForestClassifier(
+#     #         n_estimators=500,
+#     #         class_weight='balanced',
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_1000_balanced',
+#     #     RandomForestClassifier(
+#     #         n_estimators=1000,
+#     #         class_weight='balanced',
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #     ),
+#     # ),
+#     # (
+#     #     'RF_1000_entropy',
+#     #     RandomForestClassifier(
+#     #         n_estimators=1000,
+#     #         criterion='entropy',
+#     #         min_samples_leaf=5,
+#     #         max_features=0.3,
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #     ),
+#     # ),
+#     (
+#         'ExtraTrees_default',
+#         ExtraTreesClassifier(
+#             random_state=42,
+#         ),
+#     ),
+#     (
+#         'GB_default',
+#         GradientBoostingClassifier(
+#             random_state=42,
+#         ),
+#     ),
+#     (
+#         'CB_default',
+#         CatBoostClassifier(
+#             random_seed=42,
+#             thread_count=1,
+#             verbose=False,
+#             allow_writing_files=False,
+#         ),
+#     ),
+#     # (
+#     #     'CatBoost_SqrtBalanced',
+#     #     CatBoostClassifier(
+#     #         iterations=600,
+#     #         depth=4,
+#     #         learning_rate=0.03,
+#     #         l2_leaf_reg=10,
+#     #         auto_class_weights='SqrtBalanced',
+#     #         random_seed=42,
+#     #         thread_count=1,
+#     #         verbose=False,
+#     #         allow_writing_files=False,
+#     #     ),
+#     # ),
+#     # (
+#     #     'LightGBM_default',
+#     #     LGBMClassifier(
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #         verbosity=-1,
+#     #     ),
+#     # ),
+#     (
+#         'XGB_default',
+#         XGBClassifier(
+#             random_state=42,
+#             n_jobs=1,
+#             verbosity=0,
+#             eval_metric='logloss',
+#         ),
+#     ),
+#     # (
+#     #     'XGB_500',
+#     #     XGBClassifier(
+#     #         n_estimators=500,
+#     #         random_state=42,
+#     #         n_jobs=1,
+#     #         verbosity=0,
+#     #         eval_metric='logloss',
+#     #     ),
+#     # ),
+#     # (
+#     #     'ComplementNB_default',
+#     #     ComplementNB(),
+#     # ),
+#     # (
+#     #     'Causilo_default',
+#     #     CausiloClassifier(
+#     #         n_estimators=8,
+#     #         random_state=42,
+#     #         device='mps',
+#     #     ),
+#     # ),
+#     (
+#         'TabPFN',
+#         mll.TabPFNClassifier(
+#             n_estimators='auto',
+#             auto_scale_n_estimators=True,
+#             model_path='auto',
+#             device='mps',
+#             inference_precision='auto',
+#             fit_mode='fit_preprocessors',
+#             memory_saving_mode='auto',
+#             keep_cache_on_device=True,
+#             random_state=42,
+#             n_preprocessing_jobs=1,
+#         ),
+#     ),
+#     (
+#         'TabPFN_n8',
+#         mll.TabPFNClassifier(
+#             n_estimators=8,
+#             model_path='auto',
+#             device='mps',
+#             inference_precision='auto',
+#             fit_mode='fit_preprocessors',
+#             memory_saving_mode='auto',
+#             keep_cache_on_device=True,
+#             ignore_pretraining_limits=True,
+#             balance_probabilities=False,
+#             random_state=17,
+#             n_preprocessing_jobs=1,
+#         ),
+#     ),
+#     # (
+#     #     'KumoTabular_small',
+#     #     mll.KumoTabularClassifier(
+#     #         size='small',
+#     #         n_estimators=8,
+#     #         pretrained=True,
+#     #         device='mps',
+#     #         random_state=42,
+#     #     ),
+#     # ),
+#     # (
+#     #     'KumoTabular_medium',
+#     #     mll.KumoTabularClassifier(
+#     #         size='medium',
+#     #         n_estimators=8,
+#     #         pretrained=True,
+#     #         device='mps',
+#     #         random_state=42,
+#     #     ),
+#     # ),
     # (
     #     'KumoTabular_large',
     #     mll.KumoTabularClassifier(
@@ -456,69 +456,69 @@ MODELS = (
     #         random_state=42,
     #     ),
     # ),
-    (
-        'KumoTabular_small_e4',
-        mll.KumoTabularClassifier(
-            size='small',
-            n_estimators=4,
-            pretrained=True,
-            device='mps',
-            random_state=42,
-        ),
-    ),
-# (
-#     "Kumo_small_balanced_ICL",
-#     BalancedICLKumoClassifier(
-#         size="small",
-#         pretrained=True,
-#         context_size=256,
-#         context_ensembles=8,
-#         n_estimators=4,
-#         query_rows=32,
-#         device="mps",
-#         random_state=42,
-#     ),
-# ),
 #     (
-#         "KumoTabular_large_e10",
+#         'KumoTabular_small_e4',
 #         mll.KumoTabularClassifier(
-#             size="large",
-#             n_estimators=10,
+#             size='small',
+#             n_estimators=4,
 #             pretrained=True,
-#             device="auto",
+#             device='mps',
 #             random_state=42,
 #         ),
 #     ),
-    # (
-    #     'KumoTabular_medium_e4',
-    #     mll.KumoTabularClassifier(
-    #         size='medium',
-    #         n_estimators=4,
-    #         pretrained=True,
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'KumoTabular_large_e4',
-    #     mll.KumoTabularClassifier(
-    #         size='large',
-    #         n_estimators=4,
-    #         pretrained=True,
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'KumoTabular_large_e10',
-    #     mll.KumoTabularClassifier(
-    #         size='large',
-    #         n_estimators=10,
-    #         pretrained=True,
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
+# # (
+# #     "Kumo_small_balanced_ICL",
+# #     BalancedICLKumoClassifier(
+# #         size="small",
+# #         pretrained=True,
+# #         context_size=256,
+# #         context_ensembles=8,
+# #         n_estimators=4,
+# #         query_rows=32,
+# #         device="mps",
+# #         random_state=42,
+# #     ),
+# # ),
+# #     (
+# #         "KumoTabular_large_e10",
+# #         mll.KumoTabularClassifier(
+# #             size="large",
+# #             n_estimators=10,
+# #             pretrained=True,
+# #             device="auto",
+# #             random_state=42,
+# #         ),
+# #     ),
+#     # (
+#     #     'KumoTabular_medium_e4',
+#     #     mll.KumoTabularClassifier(
+#     #         size='medium',
+#     #         n_estimators=4,
+#     #         pretrained=True,
+#     #         device='mps',
+#     #         random_state=42,
+#     #     ),
+#     # ),
+#     # (
+#     #     'KumoTabular_large_e4',
+#     #     mll.KumoTabularClassifier(
+#     #         size='large',
+#     #         n_estimators=4,
+#     #         pretrained=True,
+#     #         device='mps',
+#     #         random_state=42,
+#     #     ),
+#     # ),
+#     # (
+#     #     'KumoTabular_large_e10',
+#     #     mll.KumoTabularClassifier(
+#     #         size='large',
+#     #         n_estimators=10,
+#     #         pretrained=True,
+#     #         device='mps',
+#     #         random_state=42,
+#     #     ),
+#     # ),
     # (
     #     'Seldon',
     #     mll.SeldonClassifier(
@@ -526,21 +526,21 @@ MODELS = (
     #         random_state=42,
     #     ),
     # ),
-    # (
-    #     'Seldon_mini',
-    #     mll.SeldonMiniClassifier(
-    #         device='mps',
-    #         random_state=42,
-    #     ),
-    # ),
-    # (
-    #     'LimiX-2-1016',
-    #     mll.LimiX2Classifier(
-    #         device='mps',
-    #         random_state=42,
-    #         use_data_cache=False,
-    #     ),
-    # ),
+#     (
+#         'Seldon_mini',
+#         mll.SeldonMiniClassifier(
+#             device='mps',
+#             random_state=42,
+#         ),
+#     ),
+#     # (
+#     #     'LimiX-2-1016',
+#     #     mll.LimiX2Classifier(
+#     #         device='mps',
+#     #         random_state=42,
+#     #         use_data_cache=False,
+#     #     ),
+#     # ),
 )
 
 

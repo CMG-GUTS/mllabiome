@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -37,9 +36,7 @@ EXPLORE = mll.Explore(
     random_state=42,
 )
 
-RESOLUTIONS = (
-    ("raw", ("all",)),
-)
+RESOLUTIONS = (("raw", ("all",)),)
 
 
 COUNT_TRANSFORMATIONS = (
@@ -55,12 +52,12 @@ COUNT_TRANSFORMATIONS = (
 
 MODELS = (
     (
-        'KumoTabular_small_e4',
+        "KumoTabular_small_e4",
         mll.KumoTabularClassifier(
-            size='small',
+            size="small",
             n_estimators=4,
             pretrained=True,
-            device='mps',
+            device="mps",
             random_state=42,
         ),
     ),

@@ -118,7 +118,7 @@ if EXTERNAL_TEST is None:
     raise RuntimeError("LAMPP external test set is unavailable")
 
 INFERENCE = EXTERNAL_TEST.mllabiome(
-    targets=("mpma_b", ),
+    targets=("mpma_b",),
     feature_policy="strict",
     save_weights=False,
 )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 import importlib
+from importlib.metadata import PackageNotFoundError, version
+from packaging.version import InvalidVersion, Version
 from typing import Any
 import numpy as np
 from scipy import sparse
@@ -34,9 +36,22 @@ class CausiloClassifier(ClassifierMixin, BaseEstimator):
             module = importlib.import_module("causilo")
         except ImportError as exc:
             raise CausiloDependencyError(
-                "CausiloClassifier requires causilo>=1.0.3,<2. "
-                "Install it with `pip install 'causilo>=1.0.3,<2'`."
+                "CausiloClassifier requires causilo>=1.0.3,<1.5. "
+                "Install it with `pip install 'causilo>=1.0.3,<1.5'`."
             ) from exc
+        try:
+            installed_version = Version(
+                getattr(module, "__version__", None) or version("causilo")
+            )
+        except (PackageNotFoundError, InvalidVersion, TypeError) as exc:
+            raise CausiloDependencyError(
+                "Cannot verify the legacy Causilo version."
+            ) from exc
+        if not Version("1.0.3") <= installed_version < Version("1.5"):
+            raise CausiloDependencyError(
+                "Legacy Causilo requires causilo>=1.0.3,<1.5. "
+                "Use CausiloV15Classifier for causilo==1.5.1."
+            )
         backend = getattr(module, "CausiloClassifier", None)
         if backend is None:
             raise CausiloDependencyError(

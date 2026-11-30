@@ -17,6 +17,9 @@ _LINEAR_NAMES = {
 }
 _PRETRAINED_NAMES = {
     "TabPFN",
+    "TabForestPFN",
+    "Lattice",
+    "RF-PFN",
     "KumoTabular_small",
     "KumoTabular_medium",
     "KumoTabular_large",
@@ -44,7 +47,17 @@ _LINEAR_CLASSES = {
     "SIAMCATClassifier",
 }
 _PRETRAINED_CLASSES = {
+    "CausiloClassifier",
+    "CausiloV15Classifier",
+    "CausiloV15Regressor",
     "TabPFNClassifier",
+    "TabForestPFNClassifier",
+    "LatticeClassifier",
+    "LatticeRegressor",
+    "RFPFNClassifier",
+    "RFPFNRegressor",
+    "RandomForestTabPFNClassifier",
+    "RandomForestTabPFNRegressor",
     "TabPFNRegressor",
     "KumoTabularClassifier",
     "KumoTabularRegressor",
@@ -78,7 +91,6 @@ _NONLINEAR_CLASSES = {
     "MLPRegressor",
     "RealMLPClassifier",
     "TabMClassifier",
-    "CausiloClassifier",
     "GaussianNB",
     "QuadraticDiscriminantAnalysis",
     "BernoulliNB",
@@ -136,7 +148,13 @@ def _learner_family(row: pd.Series) -> str:
         or any(
             word in f"{name_lower} {token_lower}"
             for word in (
+                "causilo",
                 "tabpfn",
+                "tabforestpfn",
+                "lattice",
+                "rf-pfn",
+                "rf_pfn",
+                "rfpfn",
                 "kumo",
                 "tabicl",
                 "tabdpt",
@@ -179,7 +197,6 @@ def _learner_family(row: pd.Series) -> str:
             "neighbor",
             "knn",
             "mlp",
-            "causilo",
             "gaussian",
             "naive",
         )

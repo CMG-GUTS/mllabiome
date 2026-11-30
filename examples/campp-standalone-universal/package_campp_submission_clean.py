@@ -36,11 +36,15 @@ def convert(path):
             sample_id = row["sample_id"]
             prediction = row["mpma_b_probability_1"]
             if not sample_id or not sample_id.strip() or sample_id in seen:
-                raise ValueError(f"Invalid or duplicate sample_id in {path}: {sample_id!r}")
+                raise ValueError(
+                    f"Invalid or duplicate sample_id in {path}: {sample_id!r}"
+                )
             try:
                 value = float(prediction)
             except (TypeError, ValueError) as exc:
-                raise ValueError(f"Invalid prediction in {path}: {prediction!r}") from exc
+                raise ValueError(
+                    f"Invalid prediction in {path}: {prediction!r}"
+                ) from exc
             if not math.isfinite(value) or not 0 <= value <= 1:
                 raise ValueError(f"Prediction outside [0, 1] in {path}: {prediction!r}")
             seen.add(sample_id)
@@ -64,7 +68,9 @@ def main():
         temp_path = Path(tmp.name)
 
     try:
-        with zipfile.ZipFile(temp_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(
+            temp_path, "w", compression=zipfile.ZIP_DEFLATED
+        ) as archive:
             for filename, data in contents.items():
                 archive.writestr(filename, data)
         with zipfile.ZipFile(temp_path) as archive:

@@ -2556,7 +2556,6 @@ def _run_cooperative_evaluation_tasks(
                 counts["reused"] += 1
                 info(f"MPMA {cid} · completed artifact reused")
                 continue
-
             existing = _load_existing_evaluation(root, {cid}, expected_outer)
             if task == "regression":
                 existing["inner_metrics"] = (
@@ -3747,7 +3746,6 @@ def _prepare_dirs(root: Path) -> None:
             "This experiment uses the previous combined-results layout. "
             "Use a new experiment directory; existing results require a separate migration."
         )
-
     if cooperative_store.enabled(root) and any(path.exists() for path in legacy_paths):
         artifacts = root / "configs"
         if not artifacts.is_dir() or next(artifacts.glob("*.parquet"), None) is None:

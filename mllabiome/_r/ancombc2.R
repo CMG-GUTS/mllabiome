@@ -1,8 +1,6 @@
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 18) stop("Internal error: unexpected number of ANCOM-BC2 arguments")
-
 suppressPackageStartupMessages(library(ANCOMBC))
-
 counts_path <- args[[1]]
 aggregate_path <- args[[2]]
 metadata_path <- args[[3]]
@@ -21,7 +19,6 @@ global_test <- as.integer(args[[15]]) != 0
 pairwise <- as.integer(args[[16]]) != 0
 workers <- as.integer(args[[17]])
 seed <- as.integer(args[[18]])
-
 counts <- read.delim(counts_path, row.names = 1, check.names = FALSE, quote = "", comment.char = "")
 counts <- as.matrix(counts)
 storage.mode(counts) <- "double"
@@ -33,7 +30,6 @@ levels <- readLines(levels_path, warn = FALSE)
 if (length(levels) > 0 && "mll_target" %in% colnames(meta)) meta$mll_target <- factor(meta$mll_target, levels = levels)
 if ("mll_cluster" %in% colnames(meta)) meta$mll_cluster <- factor(meta$mll_cluster)
 if (!identical(colnames(counts), rownames(meta))) stop("Count samples and metadata samples do not match")
-
 set.seed(seed)
 out <- ancombc2(
     data = counts,
@@ -64,7 +60,6 @@ out <- ancombc2(
     mdfdr_control = list(fwer_ctrl_method = "holm", B = 100),
     trend_control = NULL
 )
-
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 write_tab <- function(value, name) {
     if (is.null(value)) return(invisible(NULL))

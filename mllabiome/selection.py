@@ -30,6 +30,22 @@ def _eligible_config_ids(configs: pd.DataFrame, plan: Any | None = None) -> set[
         active = pd.to_numeric(frame["active"], errors="coerce").fillna(0).astype(int)
         frame = frame[active.eq(1)]
     if plan is not None:
+        whitelist = getattr(plan, "include_configurations", ())
+        if whitelist:
+            allowed = {tuple(map(str, triple)) for triple in whitelist}
+            required = {"learner", "resolution", "count_transformation"}
+            missing = required - set(frame.columns)
+            if missing:
+                raise ValueError(
+                    f"Base-selection whitelist requires registry columns: {sorted(missing)}"
+                )
+            matching = [
+                (str(learner), str(resolution), str(transformation)) in allowed
+                for learner, resolution, transformation in frame[
+                    ["learner", "resolution", "count_transformation"]
+                ].itertuples(index=False, name=None)
+            ]
+            frame = frame.loc[matching]
         exclude_ids = {str(x) for x in getattr(plan, "exclude_config_ids", ())}
         exclude_learners = {str(x) for x in getattr(plan, "exclude_learners", ())}
         exclude_resolutions = {str(x) for x in getattr(plan, "exclude_resolutions", ())}
@@ -193,9 +209,7 @@ def _base_selection_scores(
         raise ValueError(
             f"Inner results lack base-selection columns: {sorted(missing)}"
         )
-    eligible = (
-        set(configs["config_id"].astype(str)) if "config_id" in configs else set()
-    )
+    eligible = _eligible_config_ids(configs, base_selection)
     if not eligible:
         return pd.DataFrame()
     frame = inner.copy()

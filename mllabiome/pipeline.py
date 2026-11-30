@@ -118,7 +118,6 @@ def run_explore(sweep: Sweep) -> dict[str, Any]:
 
 def run_evaluate(sweep: Sweep) -> dict[str, Any]:
     outputs = evaluate(sweep)
-
     if not cooperative_store.enabled(sweep.root()):
         print_stage_results(sweep, "evaluate")
     return outputs
@@ -242,7 +241,7 @@ def run_base_selection(sweep: Sweep) -> dict[str, Any]:
                     )
                     if final.get("config_id"):
                         success(
-                            f"MPMA-B · selected {final['config_id']} · {final.get('learner', 'unknown learner')} · {final.get('resolution', 'unknown resolution')}"
+                            f"MPMA-B · selected {final['config_id']} · {final.get('learner', 'unknown learner')} · {final.get('resolution', 'unknown resolution')} · {final.get('count_transformation', 'unknown transformation')}"
                         )
     return results if len(children) > 1 else next(iter(results.values()))
 
@@ -436,7 +435,6 @@ def run_all(sweep: Sweep) -> dict[str, Any]:
         explore_output = run_explore(sweep)
     info("Pipeline · evaluate")
     evaluate_output = run_evaluate(sweep)
-
     has_explicit_base = not is_joint_sweep(sweep) and not getattr(
         sweep, "uses_modalities", False
     )

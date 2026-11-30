@@ -679,7 +679,6 @@ class EvaluationMonitor:
 
         if cooperative_store.enabled(self.root):
             events = []
-
             with self._lock:
                 known = {cid: set(self.inner.get(cid, {})) for cid in self.config_ids}
             for cid in self.config_ids:

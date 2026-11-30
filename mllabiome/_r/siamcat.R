@@ -1,14 +1,11 @@
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 1) stop("Usage: siamcat.R <fit|predict> ...")
-
 siamcat_progress <- function(phase) {
     message(sprintf("[SIAMCAT:R] %s | %s", format(Sys.time(), "%H:%M:%S"), phase))
 }
-
 siamcat_progress("Loading SIAMCAT library")
 suppressPackageStartupMessages(library(SIAMCAT))
 siamcat_progress("SIAMCAT library loaded")
-
 read_feature_matrix <- function(path) {
     tab <- read.delim(
         path,
@@ -21,18 +18,14 @@ read_feature_matrix <- function(path) {
     storage.mode(feat) <- "double"
     feat
 }
-
 as_flag <- function(x) {
     as.integer(x) != 0
 }
-
 mode <- args[[1]]
-
 if (mode == "fit") {
     if (length(args) != 21) {
         stop("Internal error: unexpected number of SIAMCAT fit arguments")
     }
-
     x_path <- args[[2]]
     y_path <- args[[3]]
     model_path <- args[[4]]
@@ -53,11 +46,8 @@ if (mode == "fit") {
     verbose <- as.integer(args[[19]])
     groups_path <- args[[20]]
     split_path <- args[[21]]
-
     set.seed(seed)
-
     feat <- read_feature_matrix(x_path)
-
     labels <- read.delim(
         y_path,
         row.names = 1,
@@ -68,19 +58,12 @@ if (mode == "fit") {
     if (!"label" %in% colnames(labels)) {
         stop("Label file must contain a 'label' column")
     }
-
     if (!all(colnames(feat) %in% rownames(labels))) {
         stop("Feature samples and label samples do not match")
     }
-
     labels <- labels[colnames(feat), "label", drop = TRUE]
-
-
-
-
     group <- ifelse(as.integer(labels) == 1L, "case", "control")
     names(group) <- colnames(feat)
-
     meta_df <- NULL
     inseparable_var <- NULL
     if (groups_path != "__NONE__") {
@@ -108,7 +91,6 @@ if (mode == "fit") {
         )
         inseparable_var <- "cv_group"
     }
-
     siamcat_progress(sprintf("Building training object (%d samples, %d features)", ncol(feat), nrow(feat)))
     sc <- siamcat(
         feat = feat,
@@ -117,7 +99,6 @@ if (mode == "fit") {
         meta = meta_df,
         verbose = verbose
     )
-
     siamcat_progress("Filtering features")
     sc <- filter.features(
         sc,
@@ -126,7 +107,6 @@ if (mode == "fit") {
         feature.type = "original",
         verbose = verbose
     )
-
     siamcat_progress("Normalizing features")
     sc <- normalize.features(
         sc,
@@ -134,7 +114,6 @@ if (mode == "fit") {
         feature.type = "filtered",
         verbose = verbose
     )
-
     siamcat_progress("Loading validated, class-balanced internal resampling folds")
     split_plan <- read.delim(
         split_path,
@@ -181,7 +160,6 @@ if (mode == "fit") {
         num.resample = num_resample,
         num.folds = num_folds
     )
-
     siamcat_progress("Training SIAMCAT model")
     max_attempts <- if (method %in% c("lasso", "enet", "ridge")) 8L else 1L
     for (attempt in seq_len(max_attempts)) {
@@ -215,30 +193,24 @@ if (mode == "fit") {
         }
         siamcat_progress(sprintf("Retrying glmnet internal CV with another seed (%d/%d)", attempt + 1L, max_attempts))
     }
-
     siamcat_progress("Saving trained SIAMCAT model")
     saveRDS(sc, model_path)
     siamcat_progress("Fit completed")
-
 } else if (mode == "predict") {
     if (length(args) != 5) {
         stop("Internal error: unexpected number of SIAMCAT predict arguments")
     }
-
     model_path <- args[[2]]
     x_path <- args[[3]]
     output_path <- args[[4]]
     verbose <- as.integer(args[[5]])
-
     siamcat_progress("Loading trained model for holdout prediction")
     trained <- readRDS(model_path)
     feat <- read_feature_matrix(x_path)
-
     holdout <- siamcat(
         feat = feat,
         verbose = verbose
     )
-
     siamcat_progress(sprintf("Predicting on %d holdout samples", ncol(feat)))
     holdout <- make.predictions(
         siamcat = trained,
@@ -246,12 +218,10 @@ if (mode == "fit") {
         normalize.holdout = TRUE,
         verbose = verbose
     )
-
     pred <- pred_matrix(holdout, verbose = 0)
     if (is.null(pred)) {
         stop("SIAMCAT returned no prediction matrix")
     }
-
     if (is.null(dim(pred))) {
         score <- as.numeric(pred)
         names(score) <- names(pred)
@@ -259,17 +229,14 @@ if (mode == "fit") {
         score <- rowMeans(pred, na.rm = TRUE)
         names(score) <- rownames(pred)
     }
-
     if (any(!is.finite(score))) {
         stop("SIAMCAT returned non-finite prediction scores")
     }
-
     out <- data.frame(
         sample_id = names(score),
         score = as.numeric(score),
         check.names = FALSE
     )
-
     siamcat_progress("Writing holdout predictions")
     write.table(
         out,
@@ -279,7 +246,6 @@ if (mode == "fit") {
         row.names = FALSE
     )
     siamcat_progress("Prediction completed")
-
 } else {
     stop(paste0("Unknown SIAMCAT runner mode: ", mode))
 }

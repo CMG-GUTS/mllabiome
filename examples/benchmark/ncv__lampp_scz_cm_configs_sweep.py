@@ -70,13 +70,13 @@ EXPLORE = mll.Explore(
 
 RESOLUTIONS = (
     ("phylum", ("phylum",)),
-    # ("class", ("class",)),
-    # ("order", ("order",)),
-    # ("family", ("family",)),
-    # ("genus", ("genus",)),
-    # ("species", ("species",)),
-    # ("strain", ("strain",)),
-    # ("raw", ("all",)),
+    ("class", ("class",)),
+    ("order", ("order",)),
+    ("family", ("family",)),
+    ("genus", ("genus",)),
+    ("species", ("species",)),
+    ("strain", ("strain",)),
+    ("raw", ("all",)),
 )
 
 COUNT_TRANSFORMATIONS = (
@@ -179,15 +179,15 @@ MODELS = (
     #         random_state=42,
     #     ),
     # ),
-    # (
-    #     'Baseline_RF',
-    #     RandomForestClassifier(
-    #         n_estimators=1000,
-    #         min_samples_leaf=5,
-    #         random_state=42,
-    #         n_jobs=1,
-    #     ),
-    # ),
+    (
+        'Baseline_RF',
+        RandomForestClassifier(
+            n_estimators=1000,
+            min_samples_leaf=5,
+            random_state=42,
+            n_jobs=1,
+        ),
+    ),
     # (
     #     'LR_default',
     #     LogisticRegression(
@@ -505,16 +505,16 @@ MODELS = (
     #         random_state=42,
     #     ),
     # ),
-    (
-        'KumoTabular_large_e10',
-        mll.KumoTabularClassifier(
-            size='large',
-            n_estimators=10,
-            pretrained=True,
-            device='mps',
-            random_state=42,
-        ),
-    ),
+    # (
+    #     'KumoTabular_large_e10',
+    #     mll.KumoTabularClassifier(
+    #         size='large',
+    #         n_estimators=10,
+    #         pretrained=True,
+    #         device='mps',
+    #         random_state=42,
+    #     ),
+    # ),
     # (
     #     'Seldon',
     #     mll.SeldonClassifier(
