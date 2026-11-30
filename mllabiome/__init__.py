@@ -95,15 +95,8 @@ from .tabfm import TabFMClassifier, TabFMDependencyError
 from .tabm import TabMClassifier, TabMDependencyError
 from .realmlp import RealMLPClassifier, RealMLPDependencyError
 from .tabpfn import TabPFNClassifier, TabPFNDependencyError
-from .tabforestpfn import TabForestPFNClassifier, TabForestPFNDependencyError
 from .lattice import LatticeClassifier, LatticeRegressor, LatticeDependencyError
-from .rf_pfn import (
-    RFPFNClassifier,
-    RFPFNRegressor,
-    RFPFNDependencyError,
-    RandomForestTabPFNClassifier,
-    RandomForestTabPFNRegressor,
-)
+
 from .transformations import (
     TRANSFORMATION_LABELS,
     TRANSFORMATION_SPACE,
@@ -212,16 +205,9 @@ __all__ = [
     "RealMLPDependencyError",
     "TabDPTClassifier",
     "TabDPTDependencyError",
-    "TabPFNClassifier",
-    "TabPFNDependencyError",
-    "TabForestPFNClassifier",
     "LatticeClassifier",
     "LatticeRegressor",
     "LatticeDependencyError",
-    "TabForestPFNDependencyError",
-    "RFPFNClassifier",
-    "RFPFNRegressor",
-    "RFPFNDependencyError",
     "RandomForestTabPFNClassifier",
     "RandomForestTabPFNRegressor",
     "Samples",
