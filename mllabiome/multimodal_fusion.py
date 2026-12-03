@@ -3,7 +3,9 @@ from collections.abc import Mapping
 import numpy as np
 from scipy.optimize import minimize
 from sklearn.cross_decomposition import PLSRegression
-from sklearn.metrics.pairwise import euclidean_distances
+from sklearn.metrics.pairwise import euclidean_distances, cosine_similarity
+from scipy.spatial.distance import cdist
+from itertools import combinations
 
 
 def _array(value):
@@ -37,14 +39,73 @@ def _standardized_blocks(blocks):
     return {name: _array(matrix) for name, matrix in blocks.items()}
 
 
+def _similarity_settings(matrices, settings, default, allowed):
+    settings = {} if settings is None else dict(settings)
+    if set(settings) - set(matrices):
+        raise ValueError("Similarity settings reference unknown modalities.")
+    result = {name: str(settings.get(name, default)).casefold() for name in matrices}
+    if set(result.values()) - set(allowed):
+        raise ValueError(f"Unsupported similarity; expected one of {sorted(allowed)}.")
+    return result
+
+
+def _jaccard(X, Y):
+    if not (np.isin(X, [0, 1]).all() and np.isin(Y, [0, 1]).all()):
+        raise ValueError("Jaccard requires binary presence/absence features.")
+    intersection = X @ Y.T
+    union = X.sum(axis=1)[:, None] + Y.sum(axis=1)[None, :] - intersection
+    return np.divide(intersection, union, out=np.ones_like(intersection), where=union > 0)
+
+
+def _kernel(X, Y, kind, bandwidth):
+    if kind == "rbf":
+        return _rbf_cross(X, Y, bandwidth)
+    if kind == "jaccard":
+        return _jaccard(X, Y)
+    if kind == "linear":
+        return X @ Y.T
+    if kind == "cosine":
+        return cosine_similarity(X, Y)
+    raise ValueError(f"Unknown kernel {kind!r}.")
+
+
+def _distance(X, Y, kind):
+    if kind == "euclidean":
+        return np.maximum(euclidean_distances(X, Y, squared=True), 0)
+    if kind == "jaccard":
+        return 1 - _jaccard(X, Y)
+    if kind == "cosine":
+        return np.clip(1 - cosine_similarity(X, Y), 0, 2)
+    if kind == "braycurtis":
+        if np.any(X < 0) or np.any(Y < 0):
+            raise ValueError("Bray-Curtis requires nonnegative features.")
+        return np.nan_to_num(cdist(X, Y, metric="braycurtis"), nan=0.0)
+    raise ValueError(f"Unknown distance {kind!r}.")
+
+
+def _distance_bandwidth(X, kind):
+    D = _distance(X, X, kind)
+    upper = D[np.triu_indices(len(X), k=1)]
+    positive = upper[upper > 1e-14]
+    return float(np.median(positive)) if len(positive) else 1.0
+
+
+def _affinity(X, Y, kind, bandwidth):
+    return np.exp(-_distance(X, Y, kind) / bandwidth)
+
+
 class AlignmentKernelFusion:
-    def __init__(self, n_components=None):
+    def __init__(self, n_components=None, kernels=None, interactions=False, backend="alignment", regularization=0.1):
         self.n_components = n_components
+        self.kernels = kernels
+        self.interactions = bool(interactions)
+        self.backend = backend
+        self.regularization = float(regularization)
 
     def fit(self, blocks: Mapping[str, np.ndarray], y, task):
         matrices = _standardized_blocks(blocks)
-        if len(matrices) < 2:
-            raise ValueError("Kernel fusion requires at least two modalities.")
+        if not matrices:
+            raise ValueError("Kernel fusion requires at least one modality.")
         self.modalities_ = tuple(matrices)
         n = next(iter(matrices.values())).shape[0]
         if n < 3 or any(X.shape[0] != n or X.shape[1] < 1 for X in matrices.values()):
@@ -81,17 +142,18 @@ class AlignmentKernelFusion:
         norm_y = np.linalg.norm(Y)
         self.train_ = matrices
         self.bandwidths_ = {name: _bandwidth(X) for name, X in matrices.items()}
-        raw_kernels = [
-            _rbf_cross(X, X, self.bandwidths_[name]) for name, X in matrices.items()
-        ]
+        self.kernel_types_ = _similarity_settings(matrices, self.kernels, "rbf", {"rbf", "jaccard", "linear", "cosine"})
+        self.kernel_terms_ = [(name,) for name in self.modalities_]
+        if self.interactions:
+            self.kernel_terms_.extend(combinations(self.modalities_, 2))
+        self.kernel_labels_ = [term[0] if len(term) == 1 else "interaction:" + "*".join(term) for term in self.kernel_terms_]
+        raw_kernels = self._raw_kernels(matrices)
         kernels = [_centered(K) for K in raw_kernels]
         norms = np.asarray([np.linalg.norm(K) for K in kernels])
         if not (norms > 1e-12).any():
             raise ValueError("All modality kernels are constant after centering.")
-        self.norms_ = dict(zip(self.modalities_, np.maximum(norms, 1e-12)))
-        stack = np.stack(
-            [K / self.norms_[name] for K, name in zip(kernels, self.modalities_)]
-        )
+        self.norms_ = dict(zip(self.kernel_labels_, np.maximum(norms, 1e-12)))
+        stack = np.stack([K / self.norms_[name] for K, name in zip(kernels, self.kernel_labels_)])
         similarities = np.einsum("aij,ij->a", stack, Y) / max(norm_y, 1e-12)
         inner = np.einsum("aij,bij->ab", stack, stack)
 
@@ -99,21 +161,47 @@ class AlignmentKernelFusion:
             denominator = float(np.sqrt(max(weights @ inner @ weights, 1e-24)))
             return -float(weights @ similarities) / denominator
 
-        result = minimize(
-            objective,
-            np.full(len(kernels), 1 / len(kernels)),
-            method="SLSQP",
-            bounds=[(0.0, 1.0)] * len(kernels),
-            constraints=({"type": "eq", "fun": lambda w: float(w.sum() - 1.0)},),
-            options={"ftol": 1e-11, "maxiter": 500},
-        )
-        if result.success and np.isfinite(result.x).all() and result.x.sum() > 0:
-            weights = np.maximum(result.x, 0)
-            weights /= weights.sum()
+        if self.backend == "mklpy":
+            if task != "classification" or len(np.unique(target)) != 2:
+                raise ValueError("MKLpy EasyMKL currently requires binary classification.")
+            active = np.flatnonzero(norms > 1e-12)
+            if len(active) == 1:
+                weights = np.zeros(len(kernels))
+                weights[active[0]] = 1.0
+            else:
+                try:
+                    from MKLpy.algorithms import EasyMKL
+                    import torch
+                except ImportError as exc:
+                    raise ImportError("Install mllabiome[mkl] to use MKLpy EasyMKL.") from exc
+                _, labels = np.unique(target, return_inverse=True)
+                backend = EasyMKL(lam=self.regularization, solver="libsvm")
+                backend.fit([torch.as_tensor(stack[i], dtype=torch.float64) for i in active], torch.as_tensor(labels, dtype=torch.int64))
+                raw = backend.solution.weights
+                raw = raw.detach().cpu().numpy() if hasattr(raw, "detach") else np.asarray(raw)
+                raw = np.maximum(np.asarray(raw, dtype=float).reshape(-1), 0)
+                if raw.shape != (len(active),) or not np.isfinite(raw).all() or raw.sum() <= 0:
+                    raise ValueError("MKLpy returned invalid kernel weights.")
+                weights = np.zeros(len(kernels))
+                weights[active] = raw / raw.sum()
+        elif self.backend == "alignment":
+            result = minimize(
+                objective,
+                np.full(len(kernels), 1 / len(kernels)),
+                method="SLSQP",
+                bounds=[(0.0, 1.0)] * len(kernels),
+                constraints=({"type": "eq", "fun": lambda w: float(w.sum() - 1.0)},),
+                options={"ftol": 1e-11, "maxiter": 500},
+            )
+            if result.success and np.isfinite(result.x).all() and result.x.sum() > 0:
+                weights = np.maximum(result.x, 0)
+                weights /= weights.sum()
+            else:
+                weights = np.zeros(len(kernels))
+                weights[int(np.argmax(similarities))] = 1.0
         else:
-            weights = np.zeros(len(kernels))
-            weights[int(np.argmax(similarities))] = 1.0
-        self.weights_ = dict(zip(self.modalities_, weights))
+            raise ValueError(f"Unknown kernel fusion backend {self.backend!r}.")
+        self.weights_ = dict(zip(self.kernel_labels_, weights))
         fused = np.einsum("a,aij->ij", weights, stack)
         values, vectors = np.linalg.eigh((fused + fused.T) / 2)
         order = np.argsort(values)[::-1]
@@ -125,23 +213,26 @@ class AlignmentKernelFusion:
         self.eigenvalues_ = values[keep]
         self.eigenvectors_ = vectors[:, keep]
         self.training_means_ = {
-            name: K.mean(axis=0) for name, K in zip(self.modalities_, raw_kernels)
+            name: K.mean(axis=0) for name, K in zip(self.kernel_labels_, raw_kernels)
         }
         self.training_grand_means_ = {
-            name: float(K.mean()) for name, K in zip(self.modalities_, raw_kernels)
+            name: float(K.mean()) for name, K in zip(self.kernel_labels_, raw_kernels)
         }
         return self
+
+    def _raw_kernels(self, matrices):
+        base = {name: _kernel(X, self.train_[name], self.kernel_types_[name], self.bandwidths_[name]) for name, X in matrices.items()}
+        return [base[term[0]] if len(term) == 1 else base[term[0]] * base[term[1]] for term in self.kernel_terms_]
 
     def transform(self, blocks):
         matrices = _standardized_blocks(blocks)
         if tuple(matrices) != self.modalities_:
             raise ValueError("Kernel fusion modalities must match fitted order.")
+        if any(X.shape[1] != self.train_[name].shape[1] for name, X in matrices.items()):
+            raise ValueError("Kernel fusion feature dimensions changed.")
         cross = None
-        for name, X in matrices.items():
-            if X.shape[1] != self.train_[name].shape[1]:
-                raise ValueError("Kernel fusion feature dimensions changed.")
-            K = _rbf_cross(X, self.train_[name], self.bandwidths_[name])
-            K -= K.mean(axis=1, keepdims=True)
+        for name, K in zip(self.kernel_labels_, self._raw_kernels(matrices)):
+            K = K - K.mean(axis=1, keepdims=True)
             K -= self.training_means_[name][None, :]
             K += self.training_grand_means_[name]
             K *= self.weights_[name] / self.norms_[name]
@@ -301,22 +392,23 @@ class SparseCovarianceFusion:
 
 
 class InductiveSNFFusion:
-    def __init__(self, n_components=None, neighbors=10, iterations=15):
+    def __init__(self, n_components=None, neighbors=10, iterations=15, distances=None):
         self.n_components = n_components
         self.neighbors = int(neighbors)
         self.iterations = int(iterations)
+        self.distances = distances
 
     def fit(self, blocks):
         matrices = _standardized_blocks(blocks)
         self.modalities_ = tuple(matrices)
         n = next(iter(matrices.values())).shape[0]
         if (
-            len(matrices) < 2
+            len(matrices) < 1
             or n < 4
             or any(X.shape[0] != n or X.shape[1] == 0 for X in matrices.values())
         ):
             raise ValueError(
-                "Inductive SNF requires two or more aligned training modalities with at least four samples."
+                "Inductive SNF requires one or more aligned training modalities with at least four samples."
             )
         if self.neighbors < 2 or self.iterations < 1:
             raise ValueError("SNF neighbors must be >=2 and iterations must be >=1.")
@@ -326,11 +418,12 @@ class InductiveSNFFusion:
             )
         k = min(self.neighbors, n - 1)
         self.train_ = matrices
-        self.bandwidths_ = {name: _bandwidth(X) for name, X in matrices.items()}
+        self.distance_types_ = _similarity_settings(matrices, self.distances, "euclidean", {"euclidean", "jaccard", "cosine", "braycurtis"})
+        self.bandwidths_ = {name: _distance_bandwidth(X, self.distance_types_[name]) for name, X in matrices.items()}
         transitions = []
         neighborhoods = []
         for name, X in matrices.items():
-            W = _rbf_cross(X, X, self.bandwidths_[name])
+            W = _affinity(X, X, self.distance_types_[name], self.bandwidths_[name])
             Woff = W.copy()
             np.fill_diagonal(Woff, 0)
             transition = 0.5 * Woff / np.maximum(Woff.sum(axis=1, keepdims=True), 1e-12)
@@ -344,7 +437,7 @@ class InductiveSNFFusion:
             transitions.append(transition)
             neighborhoods.append(S)
         m = len(transitions)
-        for _ in range(self.iterations):
+        for _ in range(self.iterations if m > 1 else 0):
             combined = sum(transitions)
             updated = []
             for P, S in zip(transitions, neighborhoods):
@@ -375,7 +468,7 @@ class InductiveSNFFusion:
         for name, X in matrices.items():
             if X.shape[1] != self.train_[name].shape[1]:
                 raise ValueError("Inductive SNF feature dimensions changed.")
-            W = _rbf_cross(X, self.train_[name], self.bandwidths_[name])
+            W = _affinity(X, self.train_[name], self.distance_types_[name], self.bandwidths_[name])
             W /= np.maximum(W.sum(axis=1, keepdims=True), 1e-12)
             projection = W if projection is None else projection + W
         return (projection / len(self.modalities_)) @ self.reference_embedding_

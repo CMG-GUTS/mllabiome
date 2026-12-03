@@ -12,6 +12,10 @@ from .multimodal_fusion import (
     SparseCovarianceFusion,
 )
 from .mofa_integration import GaussianMOFAFusion
+from .fusion_backends import CCAZooFusion, MFAFusion, RLinearFusion
+
+
+_BACKEND_FUSIONS = {"intermediate_rcca", "intermediate_gcca", "intermediate_mcca", "intermediate_sparse_cca", "intermediate_kernel_cca", "intermediate_mfa", "intermediate_diablo", "intermediate_o2pls"}
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,41 @@ class Integration:
     n_neighbors: int = 10
     n_iterations: int = 15
     mofa_max_iter: int = 500
+    regularization: float = 0.1
+    cca_l1_bound: float = 0.5
+    kernels: Mapping[str, str] | None = None
+    distances: Mapping[str, str] | None = None
+    kernel_interactions: bool = False
+    mkl_backend: str = "alignment"
+    mkl_regularization: float = 0.1
+    keep_features: Mapping[str, int] | int = 10
+    design_strength: float = 0.5
+    orthogonal_components: int = 1
+    component_scope: str = "joint_and_individual"
+
+    def __post_init__(self):
+        if not 0 < self.regularization <= 1:
+            raise ValueError("regularization must lie in (0, 1].")
+        if not 0 < self.cca_l1_bound <= 1:
+            raise ValueError("cca_l1_bound must lie in (0, 1].")
+        if not 0 <= self.design_strength <= 1:
+            raise ValueError("design_strength must lie in [0, 1].")
+        if self.orthogonal_components < 0:
+            raise ValueError("orthogonal_components must be nonnegative.")
+        if self.component_scope not in {"joint", "individual", "joint_and_individual"}:
+            raise ValueError("Unknown component_scope.")
+        if self.kernels is not None and self.key != "intermediate_mkl":
+            raise ValueError("kernels is specific to MKL.")
+        if self.distances is not None and self.key != "intermediate_snf_inductive":
+            raise ValueError("distances is specific to SNF.")
+        if self.mkl_backend not in {"alignment", "mklpy"}:
+            raise ValueError("Unknown mkl_backend.")
+        if not 0 <= self.mkl_regularization <= 1:
+            raise ValueError("mkl_regularization must lie in [0, 1].")
+        if self.mkl_backend != "alignment" and self.key != "intermediate_mkl":
+            raise ValueError("mkl_backend is specific to MKL.")
+        if self.kernel_interactions and self.key != "intermediate_mkl":
+            raise ValueError("kernel_interactions is specific to MKL.")
 
     @property
     def key(self) -> str:
@@ -51,6 +90,16 @@ class Integration:
             "snf_inductive": "intermediate_snf_inductive",
             "mofa": "intermediate_mofa",
             "mofa_plus": "intermediate_mofa",
+            "rcca": "intermediate_rcca",
+            "gcca": "intermediate_gcca",
+            "mcca": "intermediate_mcca",
+            "sparse_cca": "intermediate_sparse_cca",
+            "kernel_cca": "intermediate_kernel_cca",
+            "mfa": "intermediate_mfa",
+            "diablo": "intermediate_diablo",
+            "o2pls": "intermediate_o2pls",
+            "logistic_stacking": "late_logistic_stacking",
+            "logit_mean": "late_logit_mean",
         }
         return aliases.get(value, value)
 
@@ -166,6 +215,7 @@ class IntegrationModel:
             "intermediate_sparse_cross_covariance",
             "intermediate_snf_inductive",
             "intermediate_mofa",
+            *_BACKEND_FUSIONS,
         }:
             return self._fusion_pair(train, test, coordinate_names, y_train, task)
         raise ValueError(
@@ -204,6 +254,7 @@ class IntegrationModel:
             "intermediate_sparse_cross_covariance",
             "intermediate_snf_inductive",
             "intermediate_mofa",
+            *_BACKEND_FUSIONS,
         }:
             if self.fusion_model_ is None:
                 raise ValueError("Fusion integration model is not fitted.")
@@ -229,7 +280,7 @@ class IntegrationModel:
                 raise ValueError(
                     "Supervised kernel fusion requires fold-training outcomes."
                 )
-            model = AlignmentKernelFusion(requested).fit(train, y_train, task)
+            model = AlignmentKernelFusion(requested, self.spec.kernels, self.spec.kernel_interactions, self.spec.mkl_backend, self.spec.mkl_regularization).fit(train, y_train, task)
         elif key == "intermediate_block_pls":
             if y_train is None:
                 raise ValueError(
@@ -244,15 +295,32 @@ class IntegrationModel:
             ).fit(train)
         elif key == "intermediate_sparse_cross_covariance":
             model = SparseCovarianceFusion(requested, self.spec.sparsity).fit(train)
+        elif key in {"intermediate_rcca", "intermediate_gcca", "intermediate_mcca", "intermediate_sparse_cca", "intermediate_kernel_cca"}:
+            model = CCAZooFusion(self.spec, self.random_state).fit(train)
+        elif key == "intermediate_mfa":
+            model = MFAFusion(self.spec, self.random_state).fit(train)
+        elif key in {"intermediate_diablo", "intermediate_o2pls"}:
+            model = RLinearFusion(self.spec, self.random_state).fit(train, y_train, task)
         else:
             model = InductiveSNFFusion(
-                requested, self.spec.n_neighbors, self.spec.n_iterations
+                requested, self.spec.n_neighbors, self.spec.n_iterations, self.spec.distances
             ).fit(train)
         self.fusion_model_ = model
         Xtr = np.asarray(model.transform(train), dtype=float)
         Xte = np.asarray(model.transform(test), dtype=float)
         coords = []
-        if key == "intermediate_sparse_cross_covariance":
+        if key in _BACKEND_FUSIONS:
+            blocks = getattr(model, "coordinate_blocks_", None)
+            if blocks is None:
+                source = tuple(str(v) for name in train for v in coordinate_names[name])
+                coords = [IntegratedCoordinate(f"{key.upper()}_{i+1:04d}", key.removeprefix("intermediate_") + "_component", None, source, (), False) for i in range(Xtr.shape[1])]
+            else:
+                for name, loadings in blocks:
+                    source = tuple(str(v) for modality in (model.modalities_ if name is None else (name,)) for v in coordinate_names[modality])
+                    for i, weights in enumerate(loadings.T):
+                        prefix = "" if name is None else f"{name}::"
+                        coords.append(IntegratedCoordinate(f"{prefix}{key.upper()}_{i+1:04d}", key.removeprefix("intermediate_") + "_component", name, source, tuple(float(v) for v in weights), False))
+        elif key == "intermediate_sparse_cross_covariance":
             for name in model.modalities_:
                 source = tuple(str(value) for value in coordinate_names[name])
                 loadings = model.loadings_[name] / model.scales_[name][:, None]
@@ -450,33 +518,40 @@ def integration_modality_sets(
             raise ValueError(
                 f"Integration {spec.name!r} references unknown modalities: {unknown!r}."
             )
-        expected = 1 if spec.stage == "unimodal" else 2
+        expected = 1 if spec.stage == "unimodal" or (spec.key in {"intermediate_mkl", "intermediate_snf_inductive"} and spec.min_modalities == 1) else 2
         if any(
             len(set(values)) != len(values) or len(values) < expected for values in out
         ):
             raise ValueError(
                 "Integration modality sets must contain distinct modalities and satisfy the required minimum size."
             )
-        if spec.key == "intermediate_sparse_cross_covariance" and any(
+        if spec.key in {"intermediate_sparse_cross_covariance", "intermediate_rcca", "intermediate_o2pls"} and any(
             len(values) != 2 for values in out
         ):
             raise ValueError(
-                "Sparse cross-covariance integration requires exactly two modalities."
+                f"{spec.key} requires exactly two modalities."
             )
         return out
     if spec.stage == "unimodal":
         return tuple((name,) for name in names)
-    minimum = max(2, int(spec.min_modalities))
+    minimum = max(1 if spec.key in {"intermediate_mkl", "intermediate_snf_inductive"} else 2, int(spec.min_modalities))
     maximum = (
         len(names)
         if spec.max_modalities is None
         else min(len(names), int(spec.max_modalities))
     )
-    if spec.key == "intermediate_sparse_cross_covariance":
+    if spec.key in {"intermediate_sparse_cross_covariance", "intermediate_rcca", "intermediate_o2pls"}:
         minimum = max(minimum, 2)
         maximum = min(maximum, 2)
+    required = set()
+    for settings in (spec.kernels, spec.distances, spec.keep_features):
+        if isinstance(settings, Mapping):
+            required.update(settings)
+    if required - set(names):
+        raise ValueError("Integration settings reference unknown modalities.")
     return tuple(
         values
         for size in range(minimum, maximum + 1)
         for values in combinations(names, size)
+        if required.issubset(values)
     )

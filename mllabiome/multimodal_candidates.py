@@ -2,7 +2,7 @@ from __future__ import annotations
 import itertools
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 import numpy as np
 import pandas as pd
@@ -238,7 +238,18 @@ def build_modality_candidates(
         )
     for integration in candidate_integrations:
         for modality_set in integration_modality_sets(integration, modality_names):
-            path_lists = [paths[name] for name in modality_set]
+            similarities = integration.kernels or integration.distances or {}
+            path_lists = []
+            for name in modality_set:
+                available = paths[name]
+                if str(similarities.get(name, "")).casefold() == "jaccard":
+                    binary = tuple(
+                        path for path in available
+                        if path.transformation == "presence_absence"
+                    )
+                    if binary:
+                        available = binary
+                path_lists.append(available)
             for selected in itertools.product(*path_lists):
                 for n_components in integration.component_values():
                     for learner, learner_fingerprint, learner_payload in learner_specs:
@@ -436,17 +447,7 @@ def _prepare_candidate_pair_details(
             coordinate_metadata[path.modality] = list(
                 fitted.coordinate_metadata(kept_names)
             )
-    integration = Integration(
-        spec.integration.name,
-        n_components=spec.n_components,
-        modality_sets=spec.integration.modality_sets,
-        min_modalities=spec.integration.min_modalities,
-        max_modalities=spec.integration.max_modalities,
-        sparsity=spec.integration.sparsity,
-        n_neighbors=spec.integration.n_neighbors,
-        n_iterations=spec.integration.n_iterations,
-        mofa_max_iter=spec.integration.mofa_max_iter,
-    )
+    integration = replace(spec.integration, n_components=spec.n_components)
     model = IntegrationModel(integration, random_state=random_state)
     Xtr, Xte, coords = model.fit_transform_pair(
         tr_blocks,

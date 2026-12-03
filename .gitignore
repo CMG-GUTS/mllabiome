@@ -16,6 +16,9 @@ venv/
 env/
 ENV/
 
+examples/base-ensemble-selection*
+figures/
+examples/benchmark-multimodal-IBS/data
 
 __pycache__/
 *.py[cod]

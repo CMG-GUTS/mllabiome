@@ -513,6 +513,8 @@ def _validate_plan(plan: Ensemble) -> None:
         "late_mean_proba",
         "late_weighted_mean_proba",
         "late_super_learner",
+            "late_logistic_stacking",
+            "late_logit_mean",
     }
     invalid_late = sorted({item.key for item in late_integrations} - allowed_late)
     if invalid_late:
@@ -653,6 +655,8 @@ def _ensemble_configs(
             "late_mean_proba": "mean_proba",
             "late_weighted_mean_proba": "weighted_mean_proba",
             "late_super_learner": "weighted_mean_proba",
+            "late_logistic_stacking": "logistic_stacking",
+            "late_logit_mean": "logit_mean",
         }
         for integration in late_integrations:
             for modality_set in integration_modality_sets(integration, modality_names):
@@ -4242,9 +4246,9 @@ def _candidate_from_late_fusion(
         "candidate_library_size": len(members),
         "late_modalities": json.dumps(modalities),
     }
-    if integration == "late_mean_proba":
+    if integration in {"late_mean_proba", "late_logistic_stacking", "late_logit_mean"}:
         return _evaluate_selected_members(
-            spec, members, stack, y_true, metric, extra=extra
+            spec, members, stack, y_true, metric, ordered=ordered, extra=extra
         )
     if integration == "late_weighted_mean_proba":
         weights, trajectory, diagnostics = _fit_late_weighted_mean(

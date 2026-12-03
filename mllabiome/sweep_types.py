@@ -1080,6 +1080,8 @@ def _validate_sweep_configuration(sweep: Any) -> None:
             "late_mean_proba",
             "late_weighted_mean_proba",
             "late_super_learner",
+            "late_logistic_stacking",
+            "late_logit_mean",
         }
         invalid_late = sorted(
             {item.key for item in sweep.ensemble.late_integrations} - allowed_late
